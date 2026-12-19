@@ -19,3 +19,10 @@ venv/
 .vscode/
 *.bak
 *.bak.[0-9]*
+
+# Never in the repository
+.claude/
+CLAUDE.md
+AGENTS.md
+.env
+*demo*.html

@@ -1,53 +1,40 @@
 # EBOOK-OPTIMIZER
 
-[![Release](https://img.shields.io/github/v/release/eVersor-HN/EBOOK-OPTIMIZER?color=0e7b7b)](https://github.com/eVersor-HN/EBOOK-OPTIMIZER/releases/latest)
-[![License](https://img.shields.io/badge/license-GPL--3.0-blue)](LICENSE)
-[![Python](https://img.shields.io/badge/python-3.8%2B-blue)](https://www.python.org/)
-[![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey)](#system-requirements)
+E-book and comic optimizer for e-ink readers. Image compression, conversion to 20 formats via Calibre, web UI, CLI and Calibre plugin. Offline. GPL-3.0.
 
-**EBOOK-OPTIMIZER** shrinks e-books and comics for e-ink readers, and converts them to the format
-your device actually reads. It rewrites the images inside EPUBs and comic archives for a specific
-panel — downscaling, greyscale, quantisation — strips what the device will never use, and hands
-the result to Calibre when a different container is needed. A 35-page colour comic goes from
-83 MB to 6 MB. A plain-text novel is left untouched, because there is nothing to gain. Everything
-runs on your machine: no cloud, no account, no telemetry.
+Version 0.6.0 · Windows, Linux, macOS (Python) · GPL-3.0 · active
 
-**36 device profiles** across Kindle, Kobo, PocketBook, Boox, Tolino, Nook and reMarkable.
-There is no fixed quality setting: every image is measured and gets the lowest quality that still
-looks untouched on the panel.
+## Download
 
-> **Open source.** Licensed under the **GNU General Public License v3.0** — free to use, study,
-> modify and redistribute under the same terms. See [LICENSE](LICENSE).
+https://github.com/eVersor-HN/EBOOK-OPTIMIZER/releases/download/v0.6.0/EBOOK-OPTIMIZER-0.6.0.zip
 
-Author / copyright: **© 2026 eVersor-HN**.
-This is the **official** distribution repository:
-**https://github.com/eVersor-HN/EBOOK-OPTIMIZER**
+1. Download the ZIP.
+2. Verify the hash (see Verify).
+3. Unpack it anywhere.
+4. Install Pillow: `pip install pillow`.
 
----
+From source: `git clone https://github.com/eVersor-HN/EBOOK-OPTIMIZER.git`, then `pip install pillow`.
 
-## Contents
+Updating: unpack the new release over the old folder, or `git pull`. CLI and web UI keep no state; plugin settings live in the Calibre configuration.
 
-[Honest about what it can and cannot do](#honest-about-what-it-can-and-cannot-do) ·
-[Download & install](#download--install) ·
-[Verify authenticity](#-verify-authenticity-sha-256) ·
-[Usage](#usage) ·
-[Devices](#devices) ·
-[Quality: measured, not set](#quality-measured-not-set) ·
-[Features](#features) ·
-[Options](#options) ·
-[System requirements](#system-requirements) ·
-[Limits](#limits) ·
-[Build & test from source](#build--test-from-source) ·
-[Support](#support) ·
-[Acknowledgements](#acknowledgements) ·
-[License](#license)
+## Verify
 
----
+```
+EBOOK-OPTIMIZER-0.6.0.zip
+fc17d5237897d7d9de3ee20ecee37d589cdcadd52f1b056973e1e5240a6bf82a
+```
 
-## Honest about what it can and cannot do
+```
+Windows: Get-FileHash .\EBOOK-OPTIMIZER-0.6.0.zip -Algorithm SHA256
+Linux:   sha256sum EBOOK-OPTIMIZER-0.6.0.zip
+macOS:   shasum -a 256 EBOOK-OPTIMIZER-0.6.0.zip
+```
 
-Compression tools tend to report a saving on every file. This one does not, because on some files
-there is nothing honest to report.
+The hash must match. Reference: release notes and SHA256SUMS.txt.
+
+## Features
+
+### Results
 
 | File | Before | After | Change |
 |---|---|---|---|
@@ -59,375 +46,174 @@ there is nothing honest to report.
 | Halftone photo book, 59 images | 1.2 MB | 978 KB | −21.4 % |
 | Novel with a cover and no other images | 183 KB | 157 KB | −14.3 % |
 
-Measured on Windows 11 / Python 3.13 / Pillow 12.2 with 8 workers, on public-domain and Creative
-Commons files, so the numbers can be reproduced.
+Measured on Windows 11, Python 3.13, Pillow 12.2, 8 workers, with public-domain and Creative Commons files. A file that cannot be made smaller is returned unchanged.
 
-Normal books are not a special case: the illustrated novel is *Pride and Prejudice* with 164
-figures, and it behaves like everything else. A book whose only image is its cover still saves
-something; a file that genuinely cannot be made smaller is returned untouched. **If a file cannot
-be made smaller, the original is what you get back.**
+### Quality by measurement
+- No fixed quality: each image is encoded several times and keeps the lowest quality that meets the target. Required quality ranges from 45 to 85 depending on the image.
+- Targets: `identical` (default, budget 0.10 %) — indistinguishable on the device; `smaller` (budget 0.75 %) — slightly softer, much smaller.
+- Budget: share of pixels allowed to differ by two or more grey levels after reduction to the 16 levels of an e-ink panel.
+- Cost: about three extra JPEG encodes per image (35-page comic: 2.3 s instead of 1.6 s); result about 7 % smaller than fixed quality 80.
+- `--quality N` sets a fixed quality and turns the measurement off.
 
----
+### Image pipeline
+- Images fitted to the panel of the target device (1072×1448 on PocketBook Verse Pro), never upscaled. Double-page spreads are fitted along their long edge.
+- Long strips (taller than twice the screen ratio) are constrained by width only.
+- Greyscale and quantisation to 16 grey levels on monochrome panels; colour panels (Kaleido, Gallery) keep colour.
+- Format by measurement: JPEG first, PNG probe at `compress_level=1`, full PNG encode only if it can win.
+- If the result is larger than the input, the original bytes are kept.
 
-## Download & install
+### Containers
+- EPUB: embedded fonts removed with `@font-face` rules and OPF entries; PNG, GIF and WebP rewritten to JPEG including all references in OPF, XHTML and CSS; `mimetype` stays the first, uncompressed entry.
+- Comics: CBZ, CBR, CBT, CB7 in, CBZ out. Natural page order, `ComicInfo.xml` kept, optional right-to-left, written with `ZIP_STORED`.
+- Transparency, animated GIFs and corrupt images are skipped, not changed. `__MACOSX`, `.DS_Store`, `Thumbs.db` are removed.
+- PDF kept as PDF: images rewritten in place, text layer and search stay. Plain scans shrink by 40–76 %; archive.org MRC scans (JBIG2 over JPX) are left unchanged. Requires `pikepdf`.
 
-1. Open the [**Releases**](https://github.com/eVersor-HN/EBOOK-OPTIMIZER/releases) page and
-   download the latest asset.
-2. **Verify it is the genuine file** (see below) before using it.
-3. Unpack it anywhere and install Pillow:
+### Formats and conversion
+- 19 input formats produce an optimised EPUB: AZW3, DOCX, EPUB, FB2, HTMLZ, KEPUB, LIT, LRF, MOBI, PDB, PDF, PMLZ, RB, RTF, SNB, TCR, TXT, TXTZ, ZIP, plus CBZ, CBR, CBT, CB7 as comics.
+- 20 output formats (EPUB, KEPUB, AZW3, MOBI, PDF, FB2, DOCX, RTF, TXT and others) from 49 input formats via Calibre `ebook-convert`.
+- Order of operations:
 
-```bash
-pip install pillow
-```
+| Source → target | Order | Reason |
+|---|---|---|
+| Comic → any | optimise, then convert | Calibre comic input fits pages to screen height and breaks long strips; it is called with `--no-process`. |
+| Any → EPUB, KEPUB | convert, then optimise | These containers can be reopened. |
+| Any → AZW3, MOBI, PDF | optimise, then convert | These containers cannot be reopened. |
 
-From source instead:
+### Speed
+- `Image.draft()` scales during JPEG decoding: 3.6× faster.
+- Pages are distributed across CPU cores, with serial fallback where no process pool can start.
+- 54 MB, 24-page comic: 4.04 s in 0.1.0, 0.97 s in 0.2.0, output 5.8 % smaller.
 
-```bash
-git clone https://github.com/eVersor-HN/EBOOK-OPTIMIZER.git
-cd EBOOK-OPTIMIZER
-pip install pillow
-```
+### Interfaces
+- Web UI on `127.0.0.1:8756`: folder or files, device, target, output format, then start. Live progress and per-file results. Light and dark mode.
+- Command line with dry run.
+- Calibre plugin with toolbar button; replaced originals are kept as `ORIGINAL_EPUB` or `ORIGINAL_CBZ`.
 
-### Updating
+## Requirements
 
-Download the newest release and unpack it over the old folder, or `git pull`. There is no
-auto-update. The command line and web interface keep no state; plugin settings live in Calibre's
-own configuration and survive an update.
+- Python 3.8 or newer, Windows, macOS or Linux.
+- Pillow (`pip install pillow`) — the only required dependency.
+- Calibre — only for format conversion. Optimising EPUB, KEPUB and CBZ works without it. Found through `PATH` and usual install locations.
+- CBR input: `rarfile` module, or `unrar`, `7z` or `bsdtar` on `PATH`.
+- CB7 input: `7z` or `bsdtar`; Windows 10 and newer include bsdtar as `tar.exe`.
+- PDF shrinking: `pikepdf` (`pip install pikepdf`).
 
----
+## Privacy
 
-## ✅ Verify authenticity (SHA-256)
+- Network: none. The web UI binds to 127.0.0.1 only.
+- Storage: output written to `optimiert` beside the source, to `-o`, or in place with `--in-place`.
+- No account, no telemetry.
 
-The same hash appears in three places and must match byte-for-byte: the release notes, this
-README, and [`SHA256SUMS.txt`](SHA256SUMS.txt).
+## Limitations
 
-**`EBOOK-OPTIMIZER-0.6.0.zip` — SHA-256:**
-
-```
-fc17d5237897d7d9de3ee20ecee37d589cdcadd52f1b056973e1e5240a6bf82a
-```
-
-```powershell
-# Windows (PowerShell)
-Get-FileHash .\EBOOK-OPTIMIZER-0.6.0.zip -Algorithm SHA256
-```
-
-```bash
-# macOS                                    # Linux
-shasum -a 256 EBOOK-OPTIMIZER-0.6.0.zip    sha256sum EBOOK-OPTIMIZER-0.6.0.zip
-```
-
-The printed hash must match, case-insensitive. If it does not, do not use the file — it is not
-the genuine build.
-
----
+- Progressive JPEG is on by default (about 6 % smaller). Very old e-ink devices may fail to decode it; use `--no-progressive`.
+- Calibre libraries are refused by the folder scan, because rewriting files desynchronises `metadata.db`. Use the plugin, or export with Save to disk.
+- `--in-place` keeps numbered `.bak` files and never overwrites one; it is not a backup.
+- The Calibre plugin is verified on Calibre 9.14 (Windows). The toolbar action is tested against stand-in Calibre APIs.
+- `@font-face` detection uses a regular expression; nested blocks are not detected.
+- The Qt image backend is untested; it is used only if Calibre ships without Pillow.
+- CBZ output is refused for books.
+- TXT, TCR, PDB and TXTZ store text only; converting into them removes all images.
+- PDF conversion quality depends on the PDF.
+- Text-only novels save almost nothing.
 
 ## Usage
 
-### Web interface
+Web UI:
 
 ```bash
-python -m ebook_optimizer.web
+python -m ebook_optimizer.web      # Windows: start-web.bat
 ```
 
-Opens `http://127.0.0.1:8756`. **Choose folder** and **Choose files** open your system's own
-dialog, or you can type a path. Four steps and then one button: **what to convert** — a whole
-folder, recursively if you want, or individual files — **which device**, **how hard to compress**,
-**which output format**, then Go. Progress and per-file results appear as they arrive. The
-interface is light by default and follows your system's dark mode. The server binds to localhost
-only; it is a user interface, not a network service. On Windows you can double-click
-`start-web.bat` instead.
-
-### Command line
+Command line:
 
 ```bash
-# Dry run: calculate the saving, write nothing
-python -m ebook_optimizer.cli ~/Books -r -n
-
-# Optimise a whole library, keeping each file's format
-python -m ebook_optimizer.cli ~/Books -r
-
-# Trade a little softness for much smaller files
-python -m ebook_optimizer.cli ~/Books -r --target smaller
-
-# Optimise and convert to Kindle format
-python -m ebook_optimizer.cli manga.cbr --device kindle_pw_12 --to azw3
-
-# Kobo, written as .kepub.epub the way Kobo expects
-python -m ebook_optimizer.cli book.epub --device kobo_libra_2 --to kepub
-
-# What is available on this machine?
+python -m ebook_optimizer.cli ~/Books -r -n                                 # dry run
+python -m ebook_optimizer.cli ~/Books -r                                    # optimise, keep formats
+python -m ebook_optimizer.cli ~/Books -r --target smaller                    # smaller files
+python -m ebook_optimizer.cli manga.cbr --device kindle_pw_12 --to azw3     # convert for Kindle
+python -m ebook_optimizer.cli book.epub --device kobo_libra_2 --to kepub    # Kobo .kepub.epub
 python -m ebook_optimizer.cli --list-devices
 python -m ebook_optimizer.cli --list-targets
 python -m ebook_optimizer.cli --list-formats
 ```
 
-### Calibre plugin
-
-```bash
-python build_plugin.py
-```
-
-In Calibre: *Preferences → Plugins → Load plugin from file* →
-`dist/EBOOK-OPTIMIZER-calibre-plugin.zip`, then restart. The plugin adds a toolbar button that
-optimises the selected books. When the optimised file replaces a same-format original, the
-untouched copy is kept as `ORIGINAL_EPUB` (or `ORIGINAL_CBZ`), restorable from the book's format
-list.
-
----
+Calibre plugin: `python build_plugin.py`, then in Calibre Preferences → Plugins → Load plugin from file → `dist/EBOOK-OPTIMIZER-calibre-plugin.zip`, restart.
 
 ## Devices
 
-36 profiles, each holding the panel's native resolution and whether it shows colour. Pick one with
-`--device`, or from the dropdown in the interface. `--list-devices` prints the keys.
+36 profiles with native resolution and colour capability. Select with `--device` or in the web UI; `--list-devices` prints the keys.
 
 | Brand | Models |
 |---|---|
-| **Kindle** | 11th gen · Paperwhite 10th/11th/12th gen · Oasis 3 · Colorsoft · Scribe |
-| **Kobo** | Nia · Clara HD/2E · Clara BW · Clara Colour · Libra 2 · Libra Colour · Sage · Elipsa 2E |
-| **PocketBook** | Verse · Verse Pro · Touch HD 3 · Era · InkPad 4 · InkPad Color 3 |
-| **Boox** | Palma · Page · Note Air series · Tab Ultra series |
-| **Tolino** | Page 2 · Shine 5 · Vision 6 |
-| **Nook** | GlowLight 4 · GlowLight 4e |
-| **reMarkable** | 2 · Paper Pro |
-| **Generic** | 6" · 7" · 8" · 10.3" fallbacks |
-
-Colour devices (Kaleido and Gallery panels) keep their colour; every monochrome panel gets
-greyscale, because it cannot show anything else.
-
----
-
-## Quality: measured, not set
-
-There is no fixed quality number in this tool, because a fixed number is wrong for most images.
-Measured across comic pages, manga pages, webtoon strips, watercolour plates, 1897 halftone scans
-and an illustrated novel, the quality needed to look untouched on a 16-level e-ink panel ranges
-from **45 to 85, depending entirely on the image**. Quality 80 wastes 40 % of the bytes on a flat
-watercolour plate and is not quite enough for a detailed halftone page.
-
-So each image is encoded a few times and keeps the lowest quality that still meets your target:
-
-| Target | Budget | What it means |
-|---|---|---|
-| **Looks the same** *(default)* | 0.10 % | Indistinguishable on the device |
-| **Clearly smaller** | 0.75 % | A touch softer on close inspection, much smaller files |
-
-The budget is the share of pixels allowed to land **two or more grey levels** away from the
-reference, once both are reduced to the 16 levels an e-ink panel can actually display. A single
-level of difference is the smallest step the panel can make and does not count, because it cannot
-be seen.
-
-This costs about three extra JPEG encodes per image — a 35-page, 83 MB comic takes 2.3 s instead
-of 1.6 s — and returns roughly **7 % smaller files than a fixed quality of 80**, with every image
-meeting the same visible standard instead of the same number.
-
-`--quality N` pins a fixed quality and switches the measurement off.
-
----
-
-## Features
-
-### Image pipeline
-
-- **Device-aware downscaling.** Images are fitted to the target panel (1072×1448 on a PocketBook
-  Verse Pro) and never upscaled. Landscape double-page spreads rotate the target box so they are
-  fitted along their long edge instead of being crushed.
-- **Long-strip detection.** An image more than twice as tall, relative to its width, as the
-  screen ratio is treated as a webtoon strip and constrained *by width only*. Forcing an 800×3403
-  strip into screen height would leave 340×1448 — unreadable.
-- **Greyscale and quantisation.** E-ink shows no colour, and a Carta panel resolves 16 grey
-  levels; storing more than that is wasted space.
-- **Format chosen by measurement.** In `auto` mode JPEG is encoded first because it is cheap,
-  then PNG is probe-encoded at `compress_level=1`. The expensive optimised PNG encode only runs
-  when that probe shows PNG can still win. The smaller result is kept.
-- **Size regression guard.** If the result is larger than the input, the original bytes are kept,
-  whether or not the format changed.
-
-### Containers
-
-- **EPUB** — embedded fonts removed along with their `@font-face` rules and OPF manifest entries;
-  PNG/GIF/WebP rewritten to JPEG including every reference in OPF, XHTML and CSS; `mimetype` kept
-  as the first, uncompressed entry, because some readers reject the file otherwise.
-- **Comics** — CBZ/CBR/CBT/CB7 in, CBZ out. Natural page ordering (`p2` before `p10`),
-  `ComicInfo.xml` preserved, optional right-to-left reading direction, output written with
-  `ZIP_STORED` since deflating JPEGs costs time and saves nothing.
-- **Damage avoidance** — transparency, animated GIFs and corrupt images are detected and skipped
-  rather than destroyed. Junk (`__MACOSX`, `.DS_Store`, `Thumbs.db`) is dropped. An image whose
-  base name occurs in two folders is optimised but never renamed, because references are rewritten
-  by file name.
-
-### Formats
-
-Every combination below is checked by `test_formats.py`, which generates a source file in each
-format with Calibre and runs it through the tool.
-
-**19 input formats produce an optimised EPUB:** AZW3, DOCX, EPUB, FB2, HTMLZ, KEPUB, LIT, LRF,
-MOBI, PDB, PDF, PMLZ, RB, RTF, SNB, TCR, TXT, TXTZ, ZIP — plus CBZ, CBR, CBT and CB7 as comics.
-
-**PDF works**, including PDFs with both text and images: Calibre extracts what it can and the
-images are then optimised like any others. How well a PDF converts depends on the PDF, since a
-PDF carries no structure of its own.
-
-Two honest limits:
-
-- **A PDF kept as PDF is shrunk in place**: its images are rewritten for the panel while the
-  text layer and searchability survive. Plain scans shrink by 40-76 %; archive.org MRC scans
-  (JBIG2 mask over JPX background) are already near-optimal and are left alone. Requires the
-  optional `pikepdf` module.
-- **CBZ output is refused for books.** CBZ is a comic container; asking for a novel in one gets a
-  readable error rather than a broken file.
-- **CB7 needs a 7z-capable unpacker.** On Windows 10 and later nothing extra is required - the
-  system's own `tar.exe` is bsdtar and reads 7z. Elsewhere, `7z` or `bsdtar` on `PATH` covers it.
-- **TXT, TCR, PDB and TXTZ store text only.** Converting into one throws every image away. The
-  tool says so in the result rather than reporting a spectacular saving.
-
-### Format conversion
-
-20 output formats — EPUB, KEPUB, AZW3, MOBI, PDF, FB2, DOCX, RTF, TXT and more — from 49 input
-formats, delegated to Calibre's `ebook-convert`. The order of operations is deliberate:
-
-| Source → target | Order | Why |
-|---|---|---|
-| Comic → anything | optimise, then convert | Calibre's comic input fits every page to screen height, which destroys long strips. It is called with `--no-process` and only packages the result. |
-| Any → EPUB/KEPUB | convert, then optimise | Those containers can be reopened and their images replaced. |
-| Any → AZW3/MOBI/PDF | optimise, then convert | Those cannot be reopened, so images must already be small before Calibre seals them in. |
-
-### Speed
-
-- `Image.draft()` lets the JPEG decoder scale during decoding instead of building the full-size
-  image and shrinking it afterwards: **3.6× faster**, with marginally smaller output.
-- Pages are distributed across CPU cores, falling back to serial processing wherever no process
-  pool can start, such as embedded interpreters or piped scripts.
-- A 54 MB, 24-page comic: **4.04 s → 0.97 s** between 0.1.0 and 0.2.0, output 5.8 % smaller.
-
----
+| Kindle | 11th gen, Paperwhite 10th/11th/12th gen, Oasis 3, Colorsoft, Scribe |
+| Kobo | Nia, Clara HD/2E, Clara BW, Clara Colour, Libra 2, Libra Colour, Sage, Elipsa 2E |
+| PocketBook | Verse, Verse Pro, Touch HD 3, Era, InkPad 4, InkPad Color 3 |
+| Boox | Palma, Page, Note Air series, Tab Ultra series |
+| Tolino | Page 2, Shine 5, Vision 6 |
+| Nook | GlowLight 4, GlowLight 4e |
+| reMarkable | 2, Paper Pro |
+| Generic | 6", 7", 8", 10.3" |
 
 ## Options
 
 | Option | Effect |
 |---|---|
-| `-d, --device` | Target device (default `pb_verse_pro`); `-p, --profile` still works |
-| `-c, --target` | `identical` (default) or `smaller` — how the result should look |
-| `-t, --to` | Output format — `epub`, `kepub`, `azw3`, `mobi`, `pdf`, `cbz`, … |
-| `-q, --quality` | Pin a fixed JPEG quality and switch the per-image measurement off |
-| `-r, --recursive` | Walk sub-folders; with `-o` the output mirrors the source tree |
+| `-d, --device` | Target device (default `pb_verse_pro`); `-p, --profile` also works |
+| `-c, --target` | `identical` (default) or `smaller` |
+| `-t, --to` | Output format: `epub`, `kepub`, `azw3`, `mobi`, `pdf`, `cbz`, … |
+| `-q, --quality` | Fixed JPEG quality, measurement off |
+| `-r, --recursive` | Include sub-folders; with `-o` the output mirrors the source tree |
 | `--only-ext` | Limit a folder scan to these extensions, e.g. `--only-ext epub` |
 | `--include-ext` | Also scan extensions skipped by default, e.g. `--include-ext txt` |
-| `-o, --out-dir` | Output folder (default: `optimiert` beside the source) |
-| `-j, --jobs` | Parallel workers (default: core count, capped at 8) |
-| `--in-place` | Replace originals, keeping numbered `.bak` backups |
+| `-o, --out-dir` | Output folder (default `optimiert` beside the source) |
+| `-j, --jobs` | Parallel workers (default: core count, at most 8) |
+| `--in-place` | Replace originals, keep numbered `.bak` backups |
 | `--fonts strip\|keep` | Remove embedded fonts (default) or keep them |
-| `--png-mode keep\|auto\|jpeg` | Keep format / smaller result wins (default) / always JPEG |
-| `--keep-color` | Skip greyscale conversion |
-| `--no-quantize` | Do not reduce PNGs to 16 grey levels |
-| `--manga` | Comics: right-to-left reading direction |
+| `--png-mode keep\|auto\|jpeg` | Keep format, smaller result wins (default), always JPEG |
+| `--keep-color` | No greyscale conversion |
+| `--no-quantize` | No reduction of PNGs to 16 grey levels |
+| `--manga` | Comics: right-to-left |
 | `--no-progressive` | Baseline instead of progressive JPEG |
 | `-n, --dry-run` | Calculate only, write nothing |
-| `--list-devices` | Print every device profile and exit |
-| `--list-targets` | Explain the quality targets and exit |
+| `--list-devices` | Print device profiles and exit |
+| `--list-targets` | Explain quality targets and exit |
 | `--list-formats` | Print available output formats and exit |
 
----
-
-## System requirements
-
-| | |
-|---|---|
-| **Python** | 3.8 or newer |
-| **Pillow** | `pip install pillow` — the only required dependency |
-| **Calibre** | Needed **only** for format conversion. Optimising EPUB, KEPUB and CBZ works without it. |
-| **CBR input** | Needs an unpacker: the `rarfile` module, or `unrar` / `7z` / `bsdtar` on `PATH`. |
-| **PDF shrinking** | Needs `pikepdf` (`pip install pikepdf`). Converting PDFs to other formats works without it. |
-| **OS** | Windows, macOS, Linux |
-
-Calibre is located automatically through `PATH` and the usual install locations. When it is
-missing, the web interface says so at the top of the page, the command line says so in its
-header, and every conversion reports it clearly instead of failing part-way through.
-
----
-
-## Limits
-
-Worth knowing before you point this at a library of several thousand files:
-
-- **Progressive JPEG is on by default** and is worth about 6 %. Very old e-ink devices can
-  struggle to decode it. Check one file on your device after the first run; if something fails to
-  display, use `--no-progressive`.
-- **Calibre libraries are refused by the folder scanner.** Rewriting files inside a calibre
-  library desynchronises its `metadata.db`. Use the plugin inside calibre for those books, or
-  export them first via *Save to disk*.
-- **`--in-place` keeps numbered `.bak` files** and never overwrites an existing one, but that is
-  not a substitute for a real backup.
-- **The Calibre plugin loads and registers in a real Calibre** (verified on Calibre 9.14,
-  Windows). The toolbar action itself is covered by `test_calibre_stub.py` against stand-in
-  Calibre APIs. Please
-  [open an issue](https://github.com/eVersor-HN/EBOOK-OPTIMIZER/issues) if anything misbehaves.
-- **`@font-face` detection uses a regular expression.** Nested blocks are vanishingly rare in
-  practice but would be a blind spot.
-- **The Qt image backend is untested.** It only comes into play if Calibre ships without Pillow,
-  which normally does not happen.
-- **Savings vary enormously with content.** Text-only novels save nothing; illustrated non-fiction
-  and comic scans save a great deal.
-
----
-
-## Build & test from source
+## Build
 
 ```bash
-python build_plugin.py                           # build the Calibre plugin zip
-python make_testdata.py                          # generate synthetic fixtures
+python build_plugin.py                           # Calibre plugin zip
+python make_testdata.py                          # synthetic fixtures
 python test_edge.py                              # edge cases
-python test_calibre_stub.py                      # plugin code against stand-in Calibre APIs
-python test_formats.py                           # every input and output format (needs Calibre)
-python test_devices.py                           # all 36 devices x optimisation, conversion, quality modes
+python test_calibre_stub.py                      # plugin against stand-in Calibre APIs
+python test_formats.py                           # all input and output formats (needs Calibre)
+python test_devices.py                           # 36 devices x optimisation, conversion, quality modes
 python verify.py out/book.epub out/comic.cbz 8   # structural integrity of written files
 ```
 
-`test_edge.py` covers alpha preservation, animated GIFs, corrupt images, CMYK, 1-bit images,
-no-upscaling, double-page spreads, natural page ordering, CBT reading, CBR without an unpacker,
-the size regression guard and ambiguous file names.
+- `test_edge.py`: alpha, animated GIFs, corrupt images, CMYK, 1-bit, no upscaling, double-page spreads, page order, CBT, CBR without unpacker, size guard, ambiguous file names.
+- `verify.py`: ZIP integrity, `mimetype` position and compression, OPF, manifest completeness, media types, dangling references, font removal, image size and mode, comic page order, `ComicInfo.xml`.
 
-`verify.py` checks ZIP integrity, `mimetype` position and compression, OPF parsability, manifest
-completeness, media types against actual image content, dangling references, font removal, image
-dimensions and greyscale mode, comic page count and ordering, and `ComicInfo.xml` validity.
+Contributions: CONTRIBUTING.md.
 
-Contributions are welcome — see [CONTRIBUTING.md](CONTRIBUTING.md). Release history is in
-[CHANGELOG.md](CHANGELOG.md).
+## Architecture
 
----
-
-## Support
-
-Bug reports and questions belong in
-[GitHub Issues](https://github.com/eVersor-HN/EBOOK-OPTIMIZER/issues).
-
-If it saved you a weekend of disk-space triage and you want to say thanks:
-
-| | |
-|---|---|
-| **Ko-fi** | [ko-fi.com/eversorhn](https://ko-fi.com/eversorhn) |
-| **PayPal** | [paypal.me/FAMarco](https://paypal.me/FAMarco) |
-| **Bitcoin** | `bc1qv92c3eyeqvhgfnez7spfd7v2aytkhpshsl65yv` |
-
-Entirely optional, and it changes nothing about the software.
-
----
-
-## Acknowledgements
-
-- [**Calibre**](https://calibre-ebook.com) by Kovid Goyal, which performs all format conversion
-  here.
-- [**Kindle Comic Converter**](https://github.com/ciromattia/kcc) (ISC), used as a reference when
-  deciding which techniques were worth adopting. No code was taken. Its margin cropping was
-  deliberately *not* adopted: measured here, it removes about 31 % of page area while making files
-  about 64 % **larger**, because a white margin compresses to almost nothing while the content it
-  exposes does not. It is a legibility feature, not a compression one.
-- Test corpus: [*Pepper&Carrot*](https://www.peppercarrot.com) by David Revoy (CC-BY 4.0) and
-  [Project Gutenberg](https://www.gutenberg.org) (public domain).
-
----
+- `ebook_optimizer/cli.py` — command line.
+- `ebook_optimizer/ui.py` — Calibre plugin action.
+- `ebook_optimizer/web/` — local web server and static UI.
+- `ebook_optimizer/core/`:
+  - `pipeline.py`, `pool.py` — file pipeline, process pool
+  - `imaging.py` — downscaling, greyscale, quality measurement
+  - `epub.py`, `cbz.py`, `pdf.py` — containers
+  - `convert.py` — Calibre `ebook-convert`
+  - `profiles.py` — device profiles
+- `build_plugin.py` — builds the Calibre plugin.
 
 ## License
 
-**GNU General Public License v3.0** — see [LICENSE](LICENSE). GPL-3 is required here because the
-Calibre plugin links against Calibre's own GPL-3 APIs.
+GPL-3.0. See LICENSE. Third-party components: THIRD_PARTY_NOTICES.md.
+
+GPL-3.0 is required because the Calibre plugin uses Calibre's GPL-3 APIs.
+
+Support: Ko-fi ko-fi.com/eversorhn · PayPal paypal.me/FAMarco · Bitcoin bc1qv92c3eyeqvhgfnez7spfd7v2aytkhpshsl65yv

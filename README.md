@@ -2,7 +2,7 @@
 
 E-book and comic optimizer for e-ink readers. Image compression, conversion to 20 formats via Calibre, web UI, CLI and Calibre plugin. Offline. GPL-3.0.
 
-Version 0.6.0 · Windows, Linux, macOS (Python) · GPL-3.0 · active
+Version 0.6.0 · Windows, Linux, macOS (Python) · GPL-3.0 · paused
 
 ## Download
 
